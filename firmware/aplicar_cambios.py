@@ -37,7 +37,8 @@ antes(PROY + "Makefile", "../../../src/platform/dfu_flash.c", "".join(
     f"../../../src/{x} \\\n" for x in (
         "app/silent_ota/nx9_screen.c", "app/silent_ota/nx9_clock.c", "app/silent_ota/nx9_sleep.c",
         "app/silent_ota/nx9_battery.c", "app/silent_ota/nx9_motor.c", "app/silent_ota/nx9_phone.c",
-        "app/silent_ota/nx9_uart.c", "app/silent_ota/reset_watch_dog_timer.c",
+        "app/silent_ota/nx9_uart.c", "app/silent_ota/nx9_touch.c",
+        "app/silent_ota/nx9_apps.c", "app/silent_ota/reset_watch_dog_timer.c",
         "mcu/peripheral/rtl876x_adc.c", "mcu/peripheral/rtl876x_if8080.c", "mcu/peripheral/rtl876x_tim.c")))
 antes(PROY + "Makefile", "../../../bin/upperstack_img/upperstack_0_0/gap_utils.a", "../../../bin/adc.a \\\n")
 
@@ -89,5 +90,5 @@ editar(APP, r'^([ \t]+APP_PRINT_INFO0\("GAPSEC_AUTHEN_STATE_COMPLETE"\);\n)', r"
 # ordenes Bluetooth propias
 DFU = "src/ble/profile/server/dfu_service.c"
 antes(DFU, '#include "gatt.h"', "".join(
-    f'#include "nx9_{x}.h"\n' for x in ("read", "screen", "clock", "battery", "motor", "sleep")))
+    f'#include "nx9_{x}.h"\n' for x in ("read", "screen", "clock", "battery", "motor", "touch", "sleep")))
 antes(DFU, "    dfu_control_point.opcode = *p_value;", '#include "nx9_commands.inc"\n')

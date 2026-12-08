@@ -20,7 +20,8 @@ Sin soldar, sin depurador y sin FitCloudPro. [English](README.md).
 
 ## Qué funciona
 
-- Esfera de puntos: hora, fecha y segundero en el borde
+- Dos esferas de puntos (desliza arriba o abajo); el reloj recuerda la elegida
+- Pantalla táctil: desliza a izquierda y derecha entre esfera, cronómetro y temporizador
 - Nivel de batería e icono del estado del Bluetooth
 - Aviso de carga (sin confirmar todavía en el reloj)
 - Los dos botones encienden y apagan la pantalla; se apaga sola a los 20 s
@@ -30,7 +31,17 @@ Sin soldar, sin depurador y sin FitCloudPro. [English](README.md).
 - Emparejamiento con un código de 6 cifras que muestra el reloj
 - Actualizaciones posteriores por Bluetooth
 
-Sin hacer: táctil, pulso, pasos y avisos de mensajes.
+Sin hacer: pulso, pasos y avisos de mensajes.
+
+![Esferas](docs/faces.png)
+
+![Cronómetro, temporizador y aviso](docs/screens.png)
+
+| Pantalla | Tocar | Mantener | Deslizar arriba / abajo |
+|---|---|---|---|
+| Esfera | | | cambiar de esfera |
+| Cronómetro | arrancar / pausar | a cero | |
+| Temporizador | números: arrancar / pausar; − y +: un minuto | reiniciar | cinco minutos |
 
 ![Pantallas de llamada](docs/calls.png)
 

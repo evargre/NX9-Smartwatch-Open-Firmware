@@ -7,7 +7,11 @@ void nx9_clock_call(const char *quien);            /* llamada entrante: pantalla
 void nx9_clock_call_end(void);
 uint8_t nx9_clock_pair_code(uint32_t codigo);      /* 1 si se admite emparejar: muestra el codigo */
 void nx9_clock_pair_done(uint8_t bien);
+uint8_t nx9_clock_pad(uint8_t segundos);           /* pizarra de prueba del tactil; 0 la cierra */
 uint8_t nx9_clock_set(const uint8_t *datos);
+/* texto centrado de puntos, y el dibujo (7 filas de 5) de una letra o cifra */
+void nx9_clock_text(const char *s, uint8_t sep, uint8_t n, uint16_t y);
+const uint8_t *nx9_clock_glyph(char c);
 /* deja de manejar pantalla y botones (la hora sigue contando). despertar: sacar la pantalla del reposo */
 void nx9_clock_release(uint8_t despertar);
 uint8_t nx9_clock_active(void);

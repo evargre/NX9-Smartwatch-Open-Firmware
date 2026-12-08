@@ -13,6 +13,8 @@
 #define LCD_LUZ   P1_2   /* nivel alto = encendida */
 
 static uint8_t preparada;
+static uint16_t corte0 = 0, corte1 = NX9_LADO - 1;     /* columnas en las que se dibuja */
+static uint16_t fila0 = 0, fila1 = NX9_LADO - 1;       /* y filas */
 /* tras el reposo profundo se pierde el bus, y no se da por buena la configuracion del panel */
 static volatile uint8_t bus_perdido, panel_dudoso;
 static void arrancar_bus(void);
@@ -186,8 +188,29 @@ void nx9_screen_fill(uint16_t x0, uint16_t x1, uint16_t y0, uint16_t y1, uint16_
 {
     if (preparada && x0 <= x1 && x1 < NX9_LADO && y0 <= y1 && y1 < NX9_LADO)
     {
-        rectangulo(x0 & ~1, x1 | 1, y0 & ~1, y1 | 1, color >> 8, color & 0xFF);
+        x0 &= ~1;
+        x1 |= 1;
+        if (x0 < corte0) { x0 = corte0; }
+        if (x1 > corte1) { x1 = corte1; }
+        y0 &= ~1;
+        y1 |= 1;
+        if (y0 < fila0) { y0 = fila0; }
+        if (y1 > fila1) { y1 = fila1; }
+        if (x0 <= x1 && y0 <= y1) { rectangulo(x0, x1, y0, y1, color >> 8, color & 0xFF); }
     }
+}
+
+/* x0 par y x1 impar, para respetar los bloques de 2 en 2 */
+void nx9_screen_clip(uint16_t x0, uint16_t x1)
+{
+    corte0 = x0 & ~1;
+    corte1 = x1 < NX9_LADO ? x1 | 1 : NX9_LADO - 1;
+}
+
+void nx9_screen_clip_rows(uint16_t y0, uint16_t y1)
+{
+    fila0 = y0 & ~1;
+    fila1 = y1 < NX9_LADO ? y1 | 1 : NX9_LADO - 1;
 }
 
 /* punto redondo de diametro n con fondo negro, enviado como un solo bloque */
@@ -196,6 +219,11 @@ void nx9_screen_dot(uint16_t x, uint16_t y, uint8_t n, uint16_t color)
     if (!preparada || n == 0 || x + n > NX9_LADO || y + n > NX9_LADO) { return; }
     uint16_t x0 = x & ~1, x1 = (x + n - 1) | 1;
     uint16_t y0 = y & ~1, y1 = (y + n - 1) | 1;
+    if (x0 < corte0) { x0 = corte0; }
+    if (x1 > corte1) { x1 = corte1; }
+    if (y0 < fila0) { y0 = fila0; }
+    if (y1 > fila1) { y1 = fila1; }
+    if (x0 > x1 || y0 > y1) { return; }
     ventana(x0, x1, y0, y1);
     for (int py = y0; py <= y1; py++)
     {
@@ -215,10 +243,15 @@ void nx9_screen_icon(uint16_t x, uint16_t y, const uint16_t *base, uint16_t colo
                      const uint16_t *encima, uint16_t color_encima)
 {
     if (!preparada || (x & 1) || (y & 1) || x + 44 > NX9_LADO || y + 20 > NX9_LADO) { return; }
-    ventana(x, x + 43, y, y + 19);
-    for (int py = 0; py < 20; py++)
+    int desde = x < corte0 ? corte0 - x : 0;
+    int hasta = x + 43 > corte1 ? corte1 - x : 43;
+    int arriba = y < fila0 ? fila0 - y : 0;
+    int abajo = y + 19 > fila1 ? fila1 - y : 19;
+    if (desde > hasta || arriba > abajo) { return; }
+    ventana(x + desde, x + hasta, y + arriba, y + abajo);
+    for (int py = arriba; py <= abajo; py++)
     {
-        for (int px = 0; px < 44; px++)
+        for (int px = desde; px <= hasta; px++)
         {
             uint16_t c = 0;
             if (px % 3 < 2 && py % 3 < 2)

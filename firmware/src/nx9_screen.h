@@ -12,6 +12,8 @@ void nx9_screen_sleep(void);   /* luz apagada y controlador en reposo */
 void nx9_screen_wake(void);    /* sale del reposo; la luz se enciende aparte */
 void nx9_screen_before_dlps(void);
 void nx9_screen_dot(uint16_t x, uint16_t y, uint8_t n, uint16_t color);
+void nx9_screen_clip(uint16_t x0, uint16_t x1);   /* limita el dibujo a esas columnas */
+void nx9_screen_clip_rows(uint16_t y0, uint16_t y1);  /* y a esas filas */
 void nx9_screen_fill(uint16_t x0, uint16_t x1, uint16_t y0, uint16_t y1, uint16_t color);
 /* paso 5: orden suelta | paso 6: reiniciar sin secuencia */
 uint8_t nx9_screen_cmd(const uint8_t *orden_y_datos, uint16_t n);

@@ -20,7 +20,8 @@ No soldering, no debugger, no FitCloudPro. [Léelo en español](README.es.md).
 
 ## What works
 
-- Dot-matrix watch face: time, date, seconds on the rim
+- Two dot-matrix watch faces (swipe up or down); the watch remembers your choice
+- Touch screen: swipe left and right between face, stopwatch and countdown timer
 - Battery gauge and Bluetooth state icon
 - Charging indicator (not yet confirmed on hardware)
 - Both buttons turn the screen on and off; it also turns off after 20 s
@@ -30,7 +31,17 @@ No soldering, no debugger, no FitCloudPro. [Léelo en español](README.es.md).
 - Pairing with a 6 digit code shown on the watch
 - Further updates over Bluetooth
 
-Not done: touch, heart rate, steps, message notifications. The screen text is in Spanish.
+Not done: heart rate, steps, message notifications. The screen text is in Spanish.
+
+![Watch faces](docs/faces.png)
+
+![Stopwatch, timer and alarm](docs/screens.png)
+
+| Screen | Tap | Hold | Swipe up / down |
+|---|---|---|---|
+| Watch face | | | change face |
+| Stopwatch | start / pause | reset | |
+| Timer | digits: start / pause; − and +: one minute | reset | five minutes |
 
 ![Incoming call screens](docs/calls.png)
 
@@ -105,7 +116,7 @@ Rebuild with `./preparar.sh` (it resets the files inside `sdk/`, so edit `firmwa
 
 | Path | Contents |
 |---|---|
-| `firmware/src/` | screen, watch face, sleep, battery, vibration and phone code |
+| `firmware/src/` | screen, touch, watch faces, stopwatch, timer, sleep, battery, vibration and phone code |
 | `firmware/aplicar_cambios.py` | applies our changes to Realtek's SDK |
 | `tools/` | installer and PC scripts |
 | `docs/HARDWARE.md` | pins and hardware quirks |

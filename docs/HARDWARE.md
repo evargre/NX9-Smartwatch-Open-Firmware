@@ -39,3 +39,23 @@ P0_0, driven with PWM from timer 2 (`timer_pwm2`); low = off.
 - Realtek's `silent_ota` sample advertises as a **keyboard**. Android then makes up its own pairing code and asks you
   to type it on the device, so passkey pairing always fails. Advertise as a watch instead (3 places in `main.c`).
 - While connected the chip still sleeps; the buttons are read from a 150 ms timer.
+
+## Touch screen
+
+CST816D (chip id `0xB6`, register `0xA7`) at I2C address `0x15`, on a bit-banged bus.
+
+| Signal | Pin |
+|---|---|
+| SDA | P2_1 |
+| SCL | P2_4 |
+| Reset (low 10 ms, then wait 50 ms) | P2_0 |
+| Interrupt (low while touched) | P3_0 |
+
+- Registers `0x01`..`0x06`: gesture, finger count, X, Y. Coordinates match the screen.
+- The chip's own **up and down gesture codes are swapped** on this panel (`0x01` = down, `0x02` = up).
+  The firmware works out swipes from the coordinates instead.
+
+## Not explored yet
+
+The factory firmware also has drivers for an STK8321 accelerometer and an HX3605 heart rate sensor,
+probably on I2C0 (P2_5 / P2_7). Not verified on hardware.

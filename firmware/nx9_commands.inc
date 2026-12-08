@@ -19,6 +19,29 @@
                              out, sizeof(out), GATT_PDU_TYPE_NOTIFICATION);
             return;
         }
+        if (paso == 14 && length >= 3)   /* 14: tactil. [0] reiniciar | [1, registro, n] leer | [2, segundos] pizarra */
+        {
+            uint8_t out[4 + NX9_TOUCH_MAX] = { NX9_OP_SCREEN | 0x80, 14, 1 };
+            uint16_t n = 3;
+            if (p_value[2] == 0 && length == 3)
+            {
+                nx9_touch_reset();
+                out[2] = 0;
+            }
+            else if (p_value[2] == 2 && length == 4)
+            {
+                out[2] = nx9_clock_pad(p_value[3]);
+            }
+            else if (p_value[2] == 1 && length == 5 && p_value[4] <= NX9_TOUCH_MAX)
+            {
+                out[3] = nx9_touch_int();       /* antes de hablar con el chip */
+                out[2] = nx9_touch_read(p_value[3], &out[4], p_value[4]);
+                n = 4 + p_value[4];
+            }
+            server_send_data(conn_id, dfu_service_id, INDEX_DFU_CONTROL_POINT_CHAR_VALUE,
+                             out, n, GATT_PDU_TYPE_NOTIFICATION);
+            return;
+        }
         if (paso == 11)   /* 11: bateria */
         {
             uint16_t mv = nx9_battery_mv();
