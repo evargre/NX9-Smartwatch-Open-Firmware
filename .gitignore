@@ -1,0 +1,10 @@
+sdk/
+tools/firmware/
+tools/clave_ota.txt
+tools/pila_instalada
+venv/
+__pycache__/
+*.bin
+*.log
+*.jpg
+firmware/local/

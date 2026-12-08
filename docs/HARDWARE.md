@@ -1,0 +1,31 @@
+# NX9 hardware notes
+
+Found by reading the factory firmware of one unit and then testing.
+
+## Screen
+
+360x360 round, 8-bit parallel 8080 bus (`IF8080_PinGroup_1`), RGB565 high byte first. Controller probably GC9C01.
+
+| Signal | Pin |
+|---|---|
+| D0..D3 | P3_5, P0_1, P0_2, P0_4 |
+| D4..D7 | P4_0..P4_3 |
+| WR / CS / DCX | P3_2 / P3_3 / P3_4 |
+| Reset | P0_3 |
+| Backlight (high = on) | P1_2 |
+| Probably TE (input, unused) | P3_6 |
+
+- The panel **ignores one-row windows**. Draw in blocks aligned to 2x2 (even start, odd end).
+- After deep sleep the panel loses its setup: reset it and send the whole init sequence again.
+
+## Buttons
+
+P1_0 and P1_1 (the SWD pins), to ground when pressed, internal pull-up.
+
+Using them as deep-sleep wake pins **does not work** on this unit: the wake signal fires on every sleep.
+The firmware reads them each time the chip wakes to advertise instead.
+
+## Battery
+
+- P2_2 = ADC channel 2 in bypass mode. Battery mV = pin mV x 61 / 11.
+- P3_1 is pulled to ground on the charger and floats otherwise.
