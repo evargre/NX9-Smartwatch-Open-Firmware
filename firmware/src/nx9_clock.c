@@ -7,6 +7,8 @@
 #include "rtl876x_wdg.h"
 #include "nx9_sleep.h"
 #include "nx9_battery.h"
+#include "nx9_motor.h"
+#include "nx9_phone.h"
 #include "os_timer.h"
 #include "os_sched.h"
 #include "app_msg.h"
@@ -25,6 +27,17 @@
 #define BOTON_2 P1_1
 
 static void *timer;
+#define TIMBRE_MAX 45                   /* segundos: por si el movil no avisa del final */
+static volatile uint8_t llamando;       /* segundos que quedan de llamada en pantalla */
+static uint8_t silenciada, fase;
+static char quien[25];
+
+#define VENTANA_S   120                 /* tiempo para emparejar tras el gesto */
+#define GESTO_MS    3000                /* los dos botones mantenidos */
+static volatile uint8_t emparejando;        /* segundos que quedan para emparejar */
+static volatile uint8_t gesto;          /* los dos botones estan pulsados */
+static uint8_t gesto_listo, suelto;
+static uint64_t gesto_desde;
 static uint64_t ultimo_ms;
 static volatile uint8_t pendiente;
 static uint8_t anio, mes, dia, hora, minuto, segundo;
@@ -34,6 +47,7 @@ static uint8_t espera = 20, restante;   /* segundos hasta apagarse sola */
 static uint8_t muestra, estable;        /* botones: bit a 1 = pulsado */
 #define DESPIERTO_MS 30
 #define DORMIDO_MS   2000
+#define ENLACE_MS    150    /* dormido y conectado: el chip despierta a mirar los botones */
 static uint16_t periodo = DESPIERTO_MS; /* ms del temporizador */
 static volatile uint8_t escucha;        /* avisos que quedan sin dormir, confirmando una pulsacion */
 static uint8_t n_avisos, n_pulsaciones; /* diagnostico: avisos de boton al despertar / pulsaciones aceptadas */
@@ -88,7 +102,12 @@ static void texto(const char *s, uint8_t sep, uint8_t n, uint16_t y)
         }
         if (*s != ' ')
         {
-            const uint8_t *g = nx9_font[*s <= '9' ? *s - '0' : *s - 'A' + 10];
+            static const uint8_t mas[7] = { 0x00, 0x04, 0x04, 0x1F, 0x04, 0x04, 0x00 };
+            const uint8_t *g = *s == '+' ? mas : nx9_font[*s == '~' ? 'N' - 'A' + 10 : *s <= '9' ? *s - '0' : *s - 'A' + 10];
+            if (*s == '~')              /* la tilde de la Enye */
+            {
+                for (int col = 1; col < 4; col++) { nx9_screen_dot(x + col * sep, y - sep * 3 / 2, n, BLANCO); }
+            }
             for (int fila = 0; fila < 7; fila++)
             {
                 for (int col = 0; col < 5; col++)
@@ -100,6 +119,8 @@ static void texto(const char *s, uint8_t sep, uint8_t n, uint16_t y)
         x += 6 * sep;
     }
 }
+
+static void repintar(void);
 
 static void pintar_hora(void)
 {
@@ -186,6 +207,138 @@ static void pintar(void)
     seg_pintado = segundo;
 }
 
+/* auricular de puntos con ondas que laten, como el icono de Bluetooth */
+static void pintar_timbre(void)
+{
+    static const uint16_t auricular[7] = { 0x0300, 0x0300, 0x0100, 0x0100, 0x0080, 0x0060, 0x0060 };
+    static const uint16_t onda[2][7] =
+    {
+        { 0x0000, 0x0000, 0x0808, 0x1004, 0x0808, 0x0000, 0x0000 },
+        { 0x0000, 0x2002, 0x4809, 0x5005, 0x4809, 0x2002, 0x0000 }
+    };
+    nx9_screen_icon(158, 56, auricular, BLANCO, onda[fase & 1], ROJO);
+}
+
+/* quien llama, en una o dos lineas; letra grande si cabe */
+static void pintar_llamada(void)
+{
+    char l1[13], l2[13];
+    uint8_t total = 0, corte, n1 = 0, n2 = 0;
+    while (quien[total]) { total++; }
+
+    corte = total;
+    if (total > 8)
+    {
+        corte = 0;
+        for (uint8_t i = 1; i <= 12 && i < total; i++)
+        {
+            if (quien[i] == ' ') { corte = i; }
+        }
+        if (!corte) { corte = total <= 12 ? total : total <= 16 ? total / 2 : 12; }
+    }
+    while (n1 < corte && n1 < 12) { l1[n1] = quien[n1]; n1++; }
+    l1[n1] = 0;
+    uint8_t i = corte + (quien[corte] == ' ');
+    while (i < total && n2 < 12) { l2[n2++] = quien[i++]; }
+    l2[n2] = 0;
+    uint8_t grande = n1 <= 8 && n2 <= 8;
+    uint8_t sep = grande ? 6 : 4, punto = grande ? 5 : 3;
+
+    nx9_screen_fill(0, NX9_LADO - 1, 0, NX9_LADO - 1, NEGRO);
+    pintar_timbre();
+    texto("LLAMADA", 4, 3, 90);
+    if (!total) { texto("OCULTO", 6, 5, 150); return; }
+    texto(l1, sep, punto, n2 ? 142 : 170);
+    if (n2) { texto(l2, sep, punto, 212); }
+}
+
+static void fin_llamada(void)
+{
+    llamando = 0;
+    nx9_motor_buzz(0, 0, 0);
+}
+
+void nx9_clock_call(const char *nombre)
+{
+    if (!activo) { return; }
+    uint8_t i = 0;
+    while (nombre[i] && i < sizeof(quien) - 1) { quien[i] = nombre[i]; i++; }
+    quien[i] = 0;
+    emparejando = 0;
+    llamando = TIMBRE_MAX;
+    silenciada = 0;
+    fase = 0;
+    if (!encendida) { nx9_screen_wake(); }
+    encendida = 1;
+    pintar_llamada();
+    nx9_screen_light(1);
+    nx9_motor_buzz(90, 700, 2);
+}
+
+void nx9_clock_call_end(void)
+{
+    if (!llamando) { return; }
+    fin_llamada();
+    restante = espera;
+    if (activo && encendida) { repintar(); }
+}
+
+static void encender(void)
+{
+    if (!encendida) { nx9_screen_wake(); }
+    encendida = 1;
+}
+
+/* pantalla de emparejamiento: aviso, y debajo el codigo o el resultado */
+static void pintar_ventana(const char *titulo, const char *abajo)
+{
+    nx9_screen_fill(0, NX9_LADO - 1, 0, NX9_LADO - 1, NEGRO);
+    texto(titulo, 4, 3, 110);
+    texto(abajo, 6, 5, 170);
+}
+
+static void cerrar_ventana(void)
+{
+    emparejando = 0;
+    restante = espera;
+    if (activo && encendida) { repintar(); }
+}
+
+static void abrir_ventana(void)
+{
+    emparejando = VENTANA_S;
+    suelto = 0;
+    encender();
+    pintar_ventana("EMPAREJAR", "ESPERO");
+    nx9_screen_light(1);
+    nx9_motor_buzz(60, 200, 1);
+}
+
+uint8_t nx9_clock_pair_code(uint32_t codigo)
+{
+    if (!emparejando || !activo) { return 0; }
+    char s[8];
+    for (int i = 6; i >= 0; i--)
+    {
+        if (i == 3) { s[i] = ' '; continue; }
+        s[i] = '0' + codigo % 10;
+        codigo /= 10;
+    }
+    s[7] = 0;
+    emparejando = VENTANA_S;
+    encender();
+    pintar_ventana("CODIGO", s);
+    nx9_screen_light(1);
+    return 1;
+}
+
+void nx9_clock_pair_done(uint8_t bien)
+{
+    if (!emparejando || !activo) { return; }
+    emparejando = 4;                        /* el resultado se ve unos segundos */
+    pintar_ventana("EMPAREJAR", bien ? "LISTO" : "FALLO");
+}
+
 static void preparar_botones(void)
 {
     static const uint8_t pines[2] = { BOTON_1, BOTON_2 };
@@ -242,13 +395,17 @@ void nx9_clock_screen(uint8_t on)
 
 uint8_t nx9_clock_sleepable(void)
 {
-    return activo && !encendida && !escucha;
+    return activo && !encendida && !escucha && !llamando && !emparejando && !gesto;
 }
 
 /* dormido basta con avisar cada 2 s; despierto hay que mirar los botones a menudo */
 static void ajustar_periodo(void)
 {
-    uint16_t quiero = nx9_sleep_allowed() && nx9_clock_sleepable() && !nx9_sleep_connected() ? DORMIDO_MS : DESPIERTO_MS;
+    uint16_t quiero = DESPIERTO_MS;
+    if (nx9_sleep_allowed() && nx9_clock_sleepable() && nx9_sleep_link_ok())
+    {
+        quiero = nx9_sleep_connected() ? ENLACE_MS : DORMIDO_MS;
+    }
     if (quiero != periodo && os_timer_restart(&timer, quiero)) { periodo = quiero; }
 }
 
@@ -257,6 +414,7 @@ void nx9_clock_tick(void)
     pendiente = 0;
     /* tras el primer reposo el temporizador del kit queda parado: el watchdog se alimenta aqui */
     WDG_Restart();
+    nx9_motor_check();
     uint8_t cambio = 0;
     while (os_sys_time_get() - ultimo_ms >= 1000)
     {
@@ -278,7 +436,7 @@ void nx9_clock_tick(void)
         nx9_clock_screen(1);
         muestra = estable = leer_botones();   /* esa misma pulsacion no vuelve a contar */
     }
-    else if (periodo == DORMIDO_MS)
+    else if (periodo != DESPIERTO_MS)
     {
         /* aviso lento: no fiarse de una sola lectura; si hay algo pulsado, escuchar 0,6 s */
         muestra = estable = 0;
@@ -297,7 +455,64 @@ void nx9_clock_tick(void)
     }
     nx9_sleep_seen(ahora);
 
-    if (activo && nuevas)
+    /* gesto para emparejar: los dos botones a la vez */
+    if (activo && ahora == 3 && !llamando && !emparejando)
+    {
+        if (!gesto)
+        {
+            gesto = 1;
+            gesto_listo = 0;
+            gesto_desde = os_sys_time_get();
+        }
+        else if (!gesto_listo && os_sys_time_get() - gesto_desde >= GESTO_MS)
+        {
+            gesto_listo = 1;
+            abrir_ventana();
+            nuevas = 0;
+        }
+    }
+    else if (ahora != 3) { gesto = 0; }
+
+    if (llamando)
+    {
+        if (!nx9_sleep_connected()) { nx9_clock_call_end(); }
+        else if (nuevas & 1)            /* boton 1: colgar */
+        {
+            n_pulsaciones++;
+            nx9_phone_reject();
+            nx9_clock_call_end();
+        }
+        else
+        {
+            if (nuevas & 2)             /* boton 2: callar sin colgar */
+            {
+                n_pulsaciones++;
+                silenciada = 1;
+                nx9_motor_buzz(0, 0, 0);
+            }
+            if (cambio)
+            {
+                if (--llamando == 0)
+                {
+                    llamando = 1;
+                    nx9_clock_call_end();
+                }
+                else
+                {
+                    fase++;
+                    pintar_timbre();
+                    if (!silenciada && fase % 3 == 0) { nx9_motor_buzz(90, 700, 2); }
+                }
+            }
+        }
+    }
+    else if (emparejando)
+    {
+        if (!ahora) { suelto = 1; }
+        else if (suelto && nuevas) { cerrar_ventana(); }        /* un boton: cancelar */
+        if (emparejando && cambio && --emparejando == 0) { cerrar_ventana(); }
+    }
+    else if (activo && nuevas)
     {
         n_pulsaciones++;
         escucha = 0;
@@ -333,6 +548,8 @@ static void aviso(void *p)
 void nx9_clock_release(uint8_t despertar)
 {
     if (activo && !encendida && despertar) { nx9_screen_wake(); }
+    if (llamando) { fin_llamada(); }
+    emparejando = 0;
     activo = 0;
 }
 
@@ -363,6 +580,26 @@ void nx9_clock_state(uint8_t *out)
     out[10] = n >> 24;
     out[11] = n_avisos;
     out[12] = n_pulsaciones;
+}
+
+uint8_t nx9_clock_adjust(const uint8_t *p)
+{
+    if (!activo)
+    {
+        /* primera vez tras un reinicio: preparar pantalla, esfera y reposo */
+        if (!nx9_screen_ready() && nx9_screen(1, 0, 0)) { return 2; }
+        uint8_t r = nx9_clock_set(p);
+        if (r) { return r; }
+        nx9_screen(2, 0, 0);
+        nx9_sleep_allow(255);
+        return 0;
+    }
+    if (p[0] > 99 || p[1] < 1 || p[1] > 12 || p[2] < 1 || p[2] > 31 || p[3] > 23 || p[4] > 59 || p[5] > 59) { return 1; }
+    anio = p[0]; mes = p[1]; dia = p[2]; hora = p[3]; minuto = p[4]; segundo = p[5];
+    ultimo_ms = os_sys_time_get();
+    min_pintado = dia_pintado = 0xFF;     /* puede cambiar solo la hora (cambio de zona) */
+    if (encendida && !llamando) { pintar(); }
+    return 0;
 }
 
 uint8_t nx9_clock_set(const uint8_t *p)

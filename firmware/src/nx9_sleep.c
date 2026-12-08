@@ -19,6 +19,7 @@
 #include "app_task.h"
 #include "nx9_screen.h"
 #include "nx9_clock.h"
+#include "nx9_motor.h"
 #include "nx9_sleep.h"
 
 extern T_GAP_CONN_STATE gap_conn_state;
@@ -30,6 +31,8 @@ static volatile uint8_t boton;        /* pulsacion nueva sin atender */
 static volatile uint8_t antes;        /* ultimo estado leido: bit a 1 = pulsado */
 static uint8_t n_salidas, n_vistas;
 static uint64_t hasta_ms;             /* 0 = sin limite */
+static uint8_t con_enlace = 1;        /* tambien se duerme conectado (probado con Gadgetbridge) */
+static uint64_t enlace_hasta;         /* 0 = sin limite */
 
 uint8_t nx9_sleep_connected(void)
 {
@@ -43,10 +46,36 @@ uint8_t nx9_bt_state(void)
            gap_cur_state.gap_adv_state == GAP_ADV_STATE_START ? 1 : 0;
 }
 
-/* solo con la pantalla apagada y nadie conectado (nunca durante una actualizacion) */
+void nx9_sleep_link(uint8_t minutos)
+{
+    con_enlace = minutos != 0;
+    enlace_hasta = minutos == 255 ? 0 : os_sys_time_get() + (uint64_t)minutos * 60000;
+}
+
+static uint8_t dormir_conectado(void)
+{
+    if (con_enlace && enlace_hasta && os_sys_time_get() >= enlace_hasta) { con_enlace = 0; }
+    return con_enlace;
+}
+
+/* sin conexion siempre; conectado solo si se ha permitido; nunca a medio conectar o desconectar */
+uint8_t nx9_sleep_link_ok(void)
+{
+    if (gap_conn_state == GAP_CONN_STATE_DISCONNECTED) { return 1; }
+    return gap_conn_state == GAP_CONN_STATE_CONNECTED && dormir_conectado();
+}
+
+void nx9_sleep_relax(uint8_t conn_id)
+{
+    if (!dormir_conectado()) { return; }
+    /* 30-50 ms, saltando hasta 8 citas si no hay nada que decir; se da por perdido a los 6 s */
+    le_update_conn_param(conn_id, 24, 40, 8, 600, 2 * (24 - 1), 2 * (40 - 1));
+}
+
+/* solo con la pantalla apagada (nunca durante una actualizacion: la esfera se suelta) */
 static bool puede_dormir(void)
 {
-    return permitido && !boton && !nx9_sleep_connected() && nx9_clock_sleepable();
+    return permitido && !boton && nx9_sleep_link_ok() && !nx9_motor_busy() && nx9_clock_sleepable();
 }
 
 static void avisar_app(void)

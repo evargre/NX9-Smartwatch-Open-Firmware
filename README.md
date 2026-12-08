@@ -13,7 +13,8 @@ No soldering, no debugger, no FitCloudPro. [Léelo en español](README.es.md).
 - **The original firmware is erased.** There is no way back, and heart rate, steps and notifications are gone.
 - **Tested on a single unit.** Watches that look identical can use other chips or pins. The installer only
   accepts the factory versions it was written for (patch `0.0.240.5`, app `1.0.0.18`). Do not bypass that check.
-- **No security.** Any Bluetooth device in range can send commands, read the flash or install firmware.
+- **Limited security.** Only a paired phone can use the phone channel, but updates and PC commands stay open on
+  purpose (they are the only way to recover the watch): any device in range can read the flash or install firmware.
 - These files were reorganised for publication. They build, and the extracted data matches the tested
   firmware, but this exact set has not been installed on a watch.
 
@@ -23,10 +24,15 @@ No soldering, no debugger, no FitCloudPro. [Léelo en español](README.es.md).
 - Battery gauge and Bluetooth state icon
 - Charging indicator (not yet confirmed on hardware)
 - Both buttons turn the screen on and off; it also turns off after 20 s
-- Deep sleep (battery life not measured yet)
+- Deep sleep, also while the phone is connected (battery life not measured yet)
+- Vibration
+- Incoming calls from an Android phone: caller on screen, mute or reject
+- Pairing with a 6 digit code shown on the watch
 - Further updates over Bluetooth
 
-Not done: touch, heart rate, steps, vibration, notifications. The watch face text is in Spanish.
+Not done: touch, heart rate, steps, message notifications. The screen text is in Spanish.
+
+![Incoming call screens](docs/calls.png)
 
 ## Build
 
@@ -70,7 +76,22 @@ venv/bin/python tools/reloj.py                       # sets the time and starts 
 
 This also extracts the factory battery curves. Without them the gauge uses a rough linear estimate.
 
-After a reboot or an empty battery, run `tools/reloj.py` again: the screen stays off until then.
+After a reboot or an empty battery the screen stays off until the paired phone reconnects (or you run `tools/reloj.py`).
+
+## Phone calls (Android)
+
+The watch talks to [Gadgetbridge](https://f-droid.org/packages/nodomain.freeyourgadget.gadgetbridge/) as if it were a Bangle.js.
+
+1. Start the watch face once with `tools/reloj.py`.
+2. Hold **both buttons for 3 s** until the watch shows `EMPAREJAR` (pair). It waits 2 minutes.
+3. In Android's Bluetooth settings, pair `NX9-OPEN` and type the code shown on the watch.
+4. In Gadgetbridge enable *Discover unsupported devices*, long-press the watch, *Add test device*, type *Bangle.js*.
+   Grant it the phone, contacts, call log and notification permissions.
+
+When a call comes in, the top button mutes and the bottom button rejects. While the phone is connected the
+PC cannot connect: disconnect it before updating.
+
+![Pairing screens](docs/pairing.png)
 
 ## Changing it
 
@@ -78,13 +99,13 @@ Rebuild with `./preparar.sh` (it resets the files inside `sdk/`, so edit `firmwa
 `instalar.py --instalar app`. Keep these in every version, or you may lose the watch:
 
 - the Bluetooth update service, and the watchdog
-- nothing new at boot: screen, clock and sleep only start by Bluetooth command
+- little new code at boot: screen and clock only start on request (a PC command or the paired phone)
 
 ## Layout
 
 | Path | Contents |
 |---|---|
-| `firmware/src/` | screen, watch face, sleep and battery code |
+| `firmware/src/` | screen, watch face, sleep, battery, vibration and phone code |
 | `firmware/aplicar_cambios.py` | applies our changes to Realtek's SDK |
 | `tools/` | installer and PC scripts |
 | `docs/HARDWARE.md` | pins and hardware quirks |

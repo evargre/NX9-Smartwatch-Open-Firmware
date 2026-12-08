@@ -36,7 +36,8 @@ def poner(ruta, nombre, valor):
 antes(PROY + "Makefile", "../../../src/platform/dfu_flash.c", "".join(
     f"../../../src/{x} \\\n" for x in (
         "app/silent_ota/nx9_screen.c", "app/silent_ota/nx9_clock.c", "app/silent_ota/nx9_sleep.c",
-        "app/silent_ota/nx9_battery.c", "app/silent_ota/reset_watch_dog_timer.c",
+        "app/silent_ota/nx9_battery.c", "app/silent_ota/nx9_motor.c", "app/silent_ota/nx9_phone.c",
+        "app/silent_ota/nx9_uart.c", "app/silent_ota/reset_watch_dog_timer.c",
         "mcu/peripheral/rtl876x_adc.c", "mcu/peripheral/rtl876x_if8080.c", "mcu/peripheral/rtl876x_tim.c")))
 antes(PROY + "Makefile", "../../../bin/upperstack_img/upperstack_0_0/gap_utils.a", "../../../bin/adc.a \\\n")
 
@@ -54,6 +55,19 @@ for firma in ("void pinmux_configuration(void)", "void pad_configuration(void)",
     vaciar(MAIN, firma)
 editar(MAIN, r"^[ \t]+KEY_INT_Handle\(\);.*\n", "")
 
+# servicio para el movil, el ultimo para no mover de sitio los de actualizacion
+antes(MAIN, "#include <stdlib.h>", '#include "nx9_uart.h"\n')
+editar(MAIN, r"server_init\(4\);", "server_init(5);")
+editar(MAIN, r"^([ \t]+g_ota_service_id = ota_add_service\(app_profile_callback\);\n)", r"\1    nx9_uart_add();\n")
+
+# anunciarse como reloj: si dice "teclado", Android inventa su propio codigo al emparejar
+editar(MAIN, r"GAP_GATT_APPEARANCE_KEYBOARD\)", "GAP_GATT_APPEARANCE_GENERIC_WATCH)", 4)
+editar(MAIN, r"= GAP_GATT_APPEARANCE_KEYBOARD;", "= GAP_GATT_APPEARANCE_GENERIC_WATCH;")
+
+# emparejamiento con codigo en la pantalla
+editar(MAIN, r"(auth_flags = GAP_AUTHEN_BIT_BONDING_FLAG);", r"\1 | GAP_AUTHEN_BIT_MITM_FLAG;")
+editar(MAIN, r"auth_io_cap = GAP_IO_CAP_NO_INPUT_NO_OUTPUT;", "auth_io_cap = GAP_IO_CAP_DISPLAY_ONLY;")
+
 # aviso del reloj en la tarea de la aplicacion
 APP = "src/app/silent_ota/silent_ota_application.c"
 antes(APP, "#include <trace.h>", '#include "nx9_clock.h"\n')
@@ -65,8 +79,15 @@ antes(APP, "    case IO_MSG_TYPE_DFU_VALID_FW:", """    case IO_MSG_TYPE_TIMER:
         break;
 """)
 
+# solo se empareja con codigo, y solo si se ha pedido con los botones
+for funcion in ("just_work_confirm\(conn_id", "user_confirm\(conn_id", "passkey_input_confirm\(conn_id, passkey"):
+    editar(APP, r"(le_bond_" + funcion + r", )GAP_CFM_CAUSE_ACCEPT", r"\1GAP_CFM_CAUSE_REJECT")
+editar(APP, r"(le_bond_passkey_display_confirm\(conn_id, )GAP_CFM_CAUSE_ACCEPT",
+       r"\1nx9_clock_pair_code(display_value) ? GAP_CFM_CAUSE_ACCEPT : GAP_CFM_CAUSE_REJECT")
+editar(APP, r'^([ \t]+APP_PRINT_INFO0\("GAPSEC_AUTHEN_STATE_COMPLETE"\);\n)', r"\1            nx9_clock_pair_done(cause == 0);\n")
+
 # ordenes Bluetooth propias
 DFU = "src/ble/profile/server/dfu_service.c"
 antes(DFU, '#include "gatt.h"', "".join(
-    f'#include "nx9_{x}.h"\n' for x in ("read", "screen", "clock", "battery", "sleep")))
+    f'#include "nx9_{x}.h"\n' for x in ("read", "screen", "clock", "battery", "motor", "sleep")))
 antes(DFU, "    dfu_control_point.opcode = *p_value;", '#include "nx9_commands.inc"\n')

@@ -29,3 +29,13 @@ The firmware reads them each time the chip wakes to advertise instead.
 
 - P2_2 = ADC channel 2 in bypass mode. Battery mV = pin mV x 61 / 11.
 - P3_1 is pulled to ground on the charger and floats otherwise.
+
+## Vibration motor
+
+P0_0, driven with PWM from timer 2 (`timer_pwm2`); low = off.
+
+## Bluetooth quirks
+
+- Realtek's `silent_ota` sample advertises as a **keyboard**. Android then makes up its own pairing code and asks you
+  to type it on the device, so passkey pairing always fails. Advertise as a watch instead (3 places in `main.c`).
+- While connected the chip still sleeps; the buttons are read from a 150 ms timer.

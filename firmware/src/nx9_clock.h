@@ -2,6 +2,11 @@
 #define NX9_CLOCK_H
 #include <stdint.h>
 /* paso 7: poner en hora. datos: anio-2000, mes, dia, hora, minuto, segundo */
+uint8_t nx9_clock_adjust(const uint8_t *p);        /* hora del movil; arranca la esfera si hace falta */
+void nx9_clock_call(const char *quien);            /* llamada entrante: pantalla y vibracion */
+void nx9_clock_call_end(void);
+uint8_t nx9_clock_pair_code(uint32_t codigo);      /* 1 si se admite emparejar: muestra el codigo */
+void nx9_clock_pair_done(uint8_t bien);
 uint8_t nx9_clock_set(const uint8_t *datos);
 /* deja de manejar pantalla y botones (la hora sigue contando). despertar: sacar la pantalla del reposo */
 void nx9_clock_release(uint8_t despertar);

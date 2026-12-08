@@ -11,6 +11,14 @@
                              out, sizeof(out), GATT_PDU_TYPE_NOTIFICATION);
             return;
         }
+        if (paso == 12 && length == 5)   /* 12: vibrar [fuerza %, pulso x10 ms, veces] */
+        {
+            uint8_t out[3] = { NX9_OP_SCREEN | 0x80, 12, 0 };
+            out[2] = nx9_motor_buzz(p_value[2], p_value[3] * 10, p_value[4]);
+            server_send_data(conn_id, dfu_service_id, INDEX_DFU_CONTROL_POINT_CHAR_VALUE,
+                             out, sizeof(out), GATT_PDU_TYPE_NOTIFICATION);
+            return;
+        }
         if (paso == 11)   /* 11: bateria */
         {
             uint16_t mv = nx9_battery_mv();
@@ -21,11 +29,12 @@
                              out, sizeof(out), GATT_PDU_TYPE_NOTIFICATION);
             return;
         }
-        if (paso >= 8 && paso <= 10)   /* 8: estado | 9: segundos de apagado | 10: reposo */
+        if ((paso >= 8 && paso <= 10) || paso == 13)   /* 8: estado | 9: apagado | 10: reposo | 13: conectado */
         {
             uint8_t out[19] = { NX9_OP_SCREEN | 0x80, paso, 0 };
             if (paso == 9 && length == 3) { nx9_clock_timeout(p_value[2]); }
             if (paso == 10 && length == 3) { nx9_sleep_allow(p_value[2]); }
+            if (paso == 13 && length == 3) { nx9_sleep_link(p_value[2]); }
             nx9_sleep_diag(&out[16]);
             nx9_clock_state(&out[3]);
             server_send_data(conn_id, dfu_service_id, INDEX_DFU_CONTROL_POINT_CHAR_VALUE,
